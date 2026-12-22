@@ -1485,6 +1485,13 @@ async function loadTopic(t) {
    주의: fetch 도 같은 CORS 정책을 탄다. ACAO 를 주지 않는 호스트(예: cf.geekdo-images.com)는
    브라우저가 본문을 읽을 수 없어 저장이 불가능하다. 그때는 조용히 포기하고
    기존처럼 <img> 로 원격 표시만 한다(표시에는 CORS 가 필요 없다). */
+async function fetchImageBlob(url, init) {
+  const res = await fetch(url, { mode: "cors", credentials: "omit", ...init });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const blob = await res.blob();
+  if (!blob.size || !/^image\//.test(blob.type || "")) throw new Error("not an image");
+  return blob;
+}
 async function cacheRemoteImages(ctx) {
   if (!ctx || !await writeGranted(rootHandle)) return;   // 파일로 저장 못 하는 연결이면 받아 둘 곳이 없다
 
@@ -1514,13 +1521,7 @@ async function cacheRemoteImages(ctx) {
      주소당 한 번만 받아 두고 파일만 각각 쓴다. */
   const fetched = new Map();
   const grab = src => {
-    if (!fetched.has(src)) fetched.set(src, (async () => {
-      const res = await fetch(src, { mode: "cors", credentials: "omit" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const blob = await res.blob();
-      if (!blob.size || !/^image\//.test(blob.type || "")) throw new Error("not an image");
-      return blob;
-    })());
+    if (!fetched.has(src)) fetched.set(src, fetchImageBlob(src));
     return fetched.get(src);
   };
   const one = async it => {
