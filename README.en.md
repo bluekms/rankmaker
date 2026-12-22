@@ -123,7 +123,7 @@ Export a PNG from the **Podium** menu in List or Gallery. In WorldCup you get a 
 
 **The podium artwork is replaceable.** `topics/podium.png` applies everywhere; `topics/<topic>/podium.png` overrides it for that topic.
 
-> The poster needs pictures **as files**. If some are attached by URL, a dialog explains how to get them — see [Attaching pictures by URL](docs/image-url.en.md).
+> The poster needs pictures **as files**. Pictures attached by URL are fetched when you export, and if any could not be fetched a dialog explains how to get them — see [Attaching pictures by URL](docs/image-url.en.md).
 
 ## Saving and backup
 
