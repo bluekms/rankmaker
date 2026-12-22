@@ -967,6 +967,15 @@ describe("podiumOf — 화면은 썸네일, 포스터는 원본", () => {
 });
 
 /* ================= 포스터 이미지 판정 ================= */
+describe("proxied — 대리 서버 주소", () => {
+  const proxied = app("proxied");
+  const src = "https://cf.geekdo-images.com/a__original/img/x=/0x0/filters:format(jpeg)/pic1.jpg?v=1&w=2";
+  const u = new URL(proxied(src));
+  it("원래 주소가 url 값 하나로 온전히 들어간다", u.searchParams.get("url"), src);
+  it("원래 주소의 쿼리가 프록시 쿼리로 새지 않는다", [u.searchParams.get("v"), u.searchParams.get("w")], [null, null]);
+  it("JPEG 품질을 지정한다", u.searchParams.get("q"), "95");
+});
+
 describe("isRemote — 포스터에 못 쓰는 이미지 가려내기", () => {
   const isRemote = app("isRemote");
   ok("http 주소", isRemote({ url: "http://a.com/a.jpg" }));
