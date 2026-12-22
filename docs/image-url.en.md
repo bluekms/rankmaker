@@ -40,16 +40,25 @@ In a topic with hundreds of items this difference *is* the first-load time: with
 
 ## It shows on screen but won't go into the poster
 
-A URL-attached picture displays fine in the ranking. But exporting with **Podium** brings up a dialog.
+A URL-attached picture displays fine in the ranking. When you export with **Podium**, the app first fetches those pictures as files ([below](#the-poster-export-fetches-them-for-you)). If any could not be fetched, a dialog comes up.
 
 ```
 The poster needs these images as files
 Download each one into topics/images/ under the same filename, then save again.
 ```
 
-This is a browser security rule. The poster is drawn on a canvas and exported as PNG, and drawing another site's image onto a canvas marks it **tainted**, which blocks the export. The rule exists so pages can't quietly read the pixels of images they don't own, and there is no way around it.
+This is a browser security rule. The poster is drawn on a canvas and exported as PNG, and drawing another site's image onto a canvas marks it **tainted**, which blocks the export. The rule exists so pages can't quietly read the pixels of images they don't own, and there is no way around it inside the browser.
 
 If the image's server allows use via the `Access-Control-Allow-Origin` header, the problem doesn't arise — but few servers do.
+
+### The poster export fetches them for you
+
+When you save a poster, the app takes the poster's pictures that have no file yet, fetches them through the public image proxy [wsrv.nl](https://wsrv.nl), and saves them into `topics/images/` **under the item's own filename**. You see `Fetched 8 image(s) ✓` and the poster saves right away. This works because the proxy downloads the picture and returns it with the header that allows use.
+
+- Only **the few pictures the poster needs** are fetched (Top 3, Top 10, a cup result). Opening a topic never pulls hundreds of them.
+- With `podium-url:` set, **that original** is fetched. The size is kept; the proxy re-encodes JPEG, so it is requested at quality 95. PNG stays lossless. If you need the original file byte for byte, download it yourself.
+- In a folder opened read-only nothing is written; the pictures are used for that session only.
+- The picture URLs pass through the proxy server. Offline, or when the proxy does not answer, the dialog below comes up.
 
 ### What the dialog offers
 
