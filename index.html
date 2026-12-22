@@ -2332,18 +2332,74 @@ async function adoptSavedImages(list) {
   return n;
 }
 
+/* ---------- 대리 서버로 받기 ----------
+   ACAO 를 주지 않는 호스트의 그림은 브라우저가 직접 읽을 수 없다. 공개 이미지 프록시
+   wsrv.nl 은 그림을 대신 받아 Access-Control-Allow-Origin: * 를 붙여 돌려주므로,
+   그쪽을 거치면 fetch 로 본문을 읽어 파일로 쓸 수 있다.
+
+   포스터에 들어갈 몇 장만, 저장을 누른 순간에 받는다. 주제를 열 때 수백 장을 남의
+   서버로 돌리지 않기 위해서다. 프록시는 그림을 다시 인코딩한다. 크기는 줄이지 않고
+   JPEG 품질만 95 로 올려 받아 손실을 눈에 띄지 않게 한다(PNG 는 무손실 그대로다).
+   n=-1 은 움직이는 그림의 프레임을 전부 달라는 뜻이다. 빼면 첫 장만 온다.
+
+   쓸 수 있는 폴더가 없으면(읽기 전용 연결) 파일로 남기지 못하고 이번 화면에서만 쓴다.
+   프록시가 죽었거나 오프라인이면 하나도 못 받고, 그때는 예전처럼 안내창이 뜬다. */
+const IMG_PROXY = "https://wsrv.nl/?q=95&n=-1&url=";
+const PROXY_TIMEOUT_MS = 30000;
+const proxied = src => IMG_PROXY + encodeURIComponent(src);
+
+async function fetchViaProxy(list) {
+  const ctx = cur;
+  flash(`Fetching ${list.length} image(s)…`);
+  const dir = await writeGranted(rootHandle) ? await imagesFolder(true) : null;
+  const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout
+    ? AbortSignal.timeout(PROXY_TIMEOUT_MS) : undefined;
+  const fetched = new Map();
+  const grab = src => {
+    if (!fetched.has(src))
+      fetched.set(src, fetchImageBlob(proxied(src), { referrerPolicy: "no-referrer", signal }));
+    return fetched.get(src);
+  };
+  let got = 0, wrote = 0;
+  await Promise.all(list.map(async it => {
+    const src = podiumSrc(ctx, it);
+    if (!/^https?:/i.test(src)) return;
+    let blob;
+    try { blob = await reencodeTo(await grab(src), it.file); }
+    catch (e) { console.warn("proxy fetch failed:", it.file, e); return; }
+    if (dir) {
+      try {
+        const fname = imageFileName(it.file, blob);
+        noteSharedImage(fname, await writeFile(dir, fname, blob));
+        (ctx.save.imgSrc ||= {})[it.file] = src;   // 이 주소로 받았다고 기록
+        wrote++;
+      } catch (e) { console.warn("could not save:", it.file, e); }
+    }
+    if (cur !== ctx) return;                        // 그 사이 주제가 바뀌었으면 버린다
+    useLocalImage(it, blob);
+    got++;
+  }));
+  if (wrote && cur === ctx) await persist();        // imgSrc 기록을 save.json 에 남긴다
+  return cur === ctx ? got : 0;
+}
+
 // 포스터에 실제로 들어갈 항목만 검사한다. 진행해도 되면 true.
 async function ensureLocalImages(list, onAdopted) {
   const remote = list.filter(isRemote);
   if (!remote.length) return true;
 
   const got = await adoptSavedImages(remote);      // 다시 눌렀을 때 새 파일을 집어 든다
-  if (got) {
+  const stillRemote = remote.filter(isRemote);
+  const fetchedN = stillRemote.length ? await fetchViaProxy(stillRemote) : 0;
+  if (got || fetchedN) {
     render();
     if (onAdopted) await onAdopted();              // 월드컵 포스터는 새 그림으로 다시 그린다
   }
   const left = remote.filter(isRemote);
-  if (!left.length) { flash(`Picked up ${got} image(s) ✓`); return true; }
+  if (!left.length) {
+    flash(fetchedN ? `Fetched ${fetchedN} image(s) ✓` : `Picked up ${got} image(s) ✓`);
+    return true;
+  }
 
   const go = await showImgHelp(left);              // '그냥 저장' 이나 전부 붙여넣기면 true
   if (go && onAdopted) await onAdopted();          // 붙여넣은 그림으로 포스터를 다시 그린다
